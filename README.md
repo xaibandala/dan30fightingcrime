@@ -1,4 +1,4 @@
-# Officer: Zombie Mayhem
+# Dan30 Fighting Crime
 
 An original, fictional Filipino-themed browser arcade shooter. React runs the menus and HUD; an HTML5 Canvas game loop runs the action. All playable and enemy characters now use illustrated game sprites. The officer, Justin Biboy, Zombie King, Muscle Mutants, and Gi Kumot Kumot e-bike rider use illustrated assets based on user-provided references. Justin Biboy's supplied portrait remains as a small reference on the selection screen. Sound effects are synthesized in the browser.
 
