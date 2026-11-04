@@ -9,13 +9,13 @@ export class GameEngine {
   constructor(canvas, { mode, level, save, onHud, onSave, onFinish }) {
     this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.mode = mode; this.level = level;
     this.config = LEVELS[level] || LEVELS[0]; this.length = mode === 'survival' ? 6000 : this.config.length;
-    this.save = structuredClone(save); this.onHud = onHud; this.onSave = onSave; this.onFinish = onFinish;
+    this.save = structuredClone(save); this.hero = this.save.hero === 'justin' ? 'justin' : 'officer'; this.onHud = onHud; this.onSave = onSave; this.onFinish = onFinish;
     this.keys = new Set(); this.paused = false; this.done = false; this.time = 0; this.last = 0;
     this.wave = 1; this.waveTotal = mode === 'survival' ? Infinity : this.config.waves;
     this.spawnLeft = 0; this.spawnClock = 0; this.waveDelay = 0; this.bossSpawned = false;
-    this.player = { x: 280, y: 430, vx: 0, facing: 1, hp: 100 + this.save.health * 20, maxHp: 100 + this.save.health * 20, invuln: 0, flash: 0, shootPose: 0, alive: true };
+    this.player = { x: 280, y: 430, vx: 0, facing: 1, hero: this.hero, hp: 100 + this.save.health * 20, maxHp: 100 + this.save.health * 20, invuln: 0, flash: 0, shootPose: 0, alive: true };
     this.weapon = 'pistol'; this.availableWeapons = new Set(this.save.unlocked); this.ammo = { shotgun: 28, rifle: 140, rocket: 12 }; this.fireClock = 0;
-    this.grenadeClock = 0; this.allyClock = 0; this.allyTime = 0; this.rapidTime = 0;
+    this.grenadeClock = 0; this.allyClock = 0; this.allyTime = 0; this.allyFire = 0; this.allyX = this.player.x - 260; this.allyY = 225; this.allyBombs = []; this.rapidTime = 0;
     this.score = 0; this.combo = 0; this.comboTime = 0; this.camera = 0; this.shake = 0; this.hudClock = 0;
     this.enemies = []; this.shots = []; this.hostileShots = []; this.particles = []; this.pickups = []; this.floaters = []; this.bursts = [];
     this.resizeObserver = new ResizeObserver(() => this.resize()); this.resizeObserver.observe(canvas);
@@ -37,9 +37,17 @@ export class GameEngine {
   beginWave() {
     const final = this.mode === 'story' && this.level === 2 && this.wave === this.config.waves;
     this.spawnLeft = final ? 9 : Math.min(3 + this.wave * 2 + this.level * 2, 27);
+    this.featuredQueue = [];
+    if ((this.mode === 'story' && this.level >= 1) || this.mode === 'survival') {
+      if (this.wave === 2) this.featuredQueue.push('ebike');
+      if (this.wave === 3) this.featuredQueue.push('brute28');
+      if (this.wave === 4) this.featuredQueue.push('brute27');
+    }
     this.spawnClock = .3; this.waveDelay = 0;
     this.floatText(this.player.x, 290, final ? 'FINAL WAVE · ZOMBIE KING' : `WAVE ${this.wave}`, '#ffe68b', 1.9, 26);
-    this.floatText(this.player.x, 255, this.mode === 'survival' ? 'OFFICER: Overtime again?' : this.config.quips[(this.wave - 1) % this.config.quips.length], '#d6fbef', 2.6, 15);
+    const justinQuips = ['JUSTIN BIBOY: Turn it up!', 'JUSTIN BIBOY: These notes hit hard!', 'JUSTIN BIBOY: This crowd is wild!'];
+    const quip = this.hero === 'justin' ? justinQuips[(this.wave - 1) % justinQuips.length] : this.mode === 'survival' ? 'OFFICER: Overtime again?' : this.config.quips[(this.wave - 1) % this.config.quips.length];
+    this.floatText(this.player.x, 255, quip, '#d6fbef', 2.6, 15);
     if (this.mode === 'story' && this.level === 1 && (this.wave === 2 || this.wave === 4)) {
       this.drop(clamp(this.player.x + 75, 45, this.length - 45), 'weapon', this.wave === 2 ? 'shotgun' : 'rifle');
     }
@@ -51,10 +59,13 @@ export class GameEngine {
   }
   chooseEnemy() {
     const r = Math.random();
+    const bikeEligible = this.mode === 'survival' ? this.wave >= 2 : this.level >= 1 && this.wave >= 2;
+    if (bikeEligible && r < .08) return 'ebike';
+    const afterBike = bikeEligible ? (r - .08) / .92 : r;
     const mutants = this.mode === 'survival' ? this.wave >= 3 : this.level >= 1 && this.wave >= 2;
-    if (mutants && r < .09) return 'brute28';
-    if (mutants && r < .18) return 'brute27';
-    const pick = mutants ? (r - .18) / .82 : r;
+    if (mutants && afterBike < .09) return 'brute28';
+    if (mutants && afterBike < .18) return 'brute27';
+    const pick = mutants ? (afterBike - .18) / .82 : afterBike;
     if (this.wave >= 2 && pick < .14) return 'special';
     if (this.wave >= 3 && pick < .30) return 'tank';
     if (pick < .48 + this.wave * .025) return 'runner';
@@ -69,11 +80,11 @@ export class GameEngine {
     const p = this.player, count = this.weapon === 'shotgun' ? 6 : 1;
     for (let i = 0; i < count; i++) {
       const spread = this.weapon === 'shotgun' ? (i - 2.5) * 31 : this.weapon === 'rifle' ? between(-8,8) : 0;
-      this.shots.push({ x: p.x + p.facing * 49, y: 347 + between(-3,3), vx: p.facing * w.speed, vy: spread, life: this.weapon === 'shotgun' ? .34 : 1.3, damage: w.damage * (1 + this.save.damage * .18), type: this.weapon, hit: new Set() });
+      this.shots.push({ x: p.x + p.facing * 49, y: (this.hero === 'justin' ? 366 : 347) + between(-3,3), vx: p.facing * w.speed, vy: spread, life: this.weapon === 'shotgun' ? .34 : 1.3, damage: w.damage * (1 + this.save.damage * .18), type: this.weapon, hero: this.hero, hit: new Set() });
     }
     p.shootPose = .12; p.flash = .095;
     if (this.weapon === 'shotgun' || this.weapon === 'rocket') this.shake = this.weapon === 'rocket' ? 10 : 4;
-    audio.play(this.weapon);
+    if (this.hero === 'justin') audio.playNote(this.weapon); else audio.play(this.weapon);
     if (this.ammo[this.weapon] === 0) this.weapon = 'pistol';
   }
   grenade() {
@@ -88,7 +99,8 @@ export class GameEngine {
   }
   ability() {
     if (this.allyClock > 0 || this.done || this.paused || !this.save.ally) return;
-    this.allyClock = 24; this.allyTime = 8; this.floatText(this.player.x, 310, 'CAPTAIN BAYANI!', '#8cf1da', 1.5, 21); audio.play('pickup');
+    this.allyClock = 24; this.allyTime = 8; this.allyFire = .45; this.allyX = this.player.x - 260; this.allyY = 225;
+    this.floatText(this.player.x, 310, 'FLYING CHRIS!', '#ffd49a', 1.5, 21); audio.play('pickup');
   }
   damageEnemy(e, amount) {
     if (e.dead) return;
@@ -159,7 +171,7 @@ export class GameEngine {
     if (this.spawnLeft > 0) {
       this.spawnClock -= dt;
       if (this.spawnClock <= 0 && this.enemies.length < 22) {
-        this.spawnEnemy(this.chooseEnemy()); this.spawnLeft--; this.spawnClock = Math.max(.36, 1.18 - this.wave * .07);
+        this.spawnEnemy(this.featuredQueue.shift() || this.chooseEnemy()); this.spawnLeft--; this.spawnClock = Math.max(.36, 1.18 - this.wave * .07);
       }
     } else if (!this.bossSpawned && this.mode === 'story' && this.level === 2 && this.wave === this.config.waves && this.enemies.every(e=>e.dead)) {
       this.spawnEnemy('boss'); this.bossSpawned = true; this.floatText(p.x,270,'THE ZOMBIE KING ARRIVES','#ff8eaa',2.5,24);
@@ -174,13 +186,17 @@ export class GameEngine {
       const rush = e.type === 'brute27' && ad < 300 ? 1.45 : 1;
       if (ad > s.size + 19) e.x += Math.sign(delta) * s.speed * rush * (1 + (this.mode === 'survival' ? this.wave * .035 : this.level * .08)) * dt;
       if (ad < s.size + 22 && e.attack <= 0) { this.damagePlayer(s.damage); e.attackPose = .18; e.attack = e.type === 'runner' ? 1.05 : 1.5; }
-      if ((e.type === 'special' || e.type === 'boss') && ad < 650 && ad > 110 && e.attack <= 0) {
+      if ((e.type === 'special' || e.type === 'boss' || e.type === 'ebike') && ad < 650 && ad > 110 && e.attack <= 0) {
         e.attackPose = .18;
         if (e.type === 'boss') {
           for (const direction of [-1, 1]) for (const height of [358, 385, 410])
             this.hostileShots.push({x:e.x+direction*34,y:height,vx:direction*265,life:3,damage:s.damage,size:height===385?14:9,boss:true});
           this.floatText(e.x, 280, 'ROYAL VOLLEY!', '#f3b7ec', .8, 16);
           e.attack = 2.1;
+        } else if (e.type === 'ebike') {
+          this.hostileShots.push({x:e.x,y:375,vx:Math.sign(delta)*390,life:2.4,damage:s.damage,size:12,kind:'sonic'});
+          this.floatText(e.x, 277, 'GI KUMOT KUMOT!', '#f4aceb', .9, 15);
+          audio.play('sonic'); e.attack = 1.75;
         } else {
           this.hostileShots.push({x:e.x,y:380,vx:Math.sign(delta)*310,life:3,damage:s.damage,size:8}); e.attack = 2.3;
         }
@@ -191,11 +207,11 @@ export class GameEngine {
       for (const e of this.enemies) {
         if (e.dead || shot.hit.has(e)) continue;
         const s = ENEMIES[e.type];
-        const bodyTop = e.y - (e.type === 'boss' ? 164 : e.type === 'brute28' || e.type === 'brute27' ? 150 : e.type === 'tank' ? 126 : 107);
+        const bodyTop = e.y - (e.type === 'boss' ? 164 : e.type === 'ebike' ? 155 : e.type === 'brute28' || e.type === 'brute27' ? 150 : e.type === 'tank' ? 126 : 107);
         if (Math.abs(shot.x-e.x) < s.size + (shot.type==='rocket'?12:7) && shot.y > bodyTop && shot.y < e.y - 20) {
           shot.hit.add(e);
           if (shot.type === 'rocket') {
-            shot.life = -1; this.bursts.push({x:shot.x,y:shot.y,radius:0,max:120,life:.38,color:'#ff9d57'}); this.shake=12; audio.play('explosion');
+            shot.life = -1; this.bursts.push({x:shot.x,y:shot.y,radius:0,max:120,life:.38,color:this.hero==='justin'?'#8cf4ed':'#ff9d57'}); this.shake=12; audio.play('explosion');
             for (const target of this.enemies) if (!target.dead && Math.abs(target.x-shot.x)<125) this.damageEnemy(target,shot.damage*(1-Math.abs(target.x-shot.x)/230));
             for (let i=0;i<25;i++) this.particle(shot.x,shot.y,'#ffad62',180);
           } else { this.damageEnemy(e,shot.damage); shot.life=-1; }
@@ -211,10 +227,32 @@ export class GameEngine {
     this.enemies = this.enemies.filter(e=>!e.dead); this.shots=this.shots.filter(s=>s.life>0 && s.x>this.camera-100 && s.x<this.camera+1060); this.hostileShots=this.hostileShots.filter(s=>s.life>0);
     this.pickups=this.pickups.filter(x=>x.life>0); this.particles=this.particles.filter(x=>x.life>0); this.floaters=this.floaters.filter(x=>x.life>0); this.bursts=this.bursts.filter(x=>x.life>0);
     if (this.allyTime > 0) {
-      this.allyClock = Math.max(this.allyClock, this.allyTime);
-      this.allyFire = (this.allyFire || 0) - dt;
-      if (this.allyFire <= 0) { const target = this.enemies.filter(e=>!e.dead).sort((a,b)=>Math.abs(a.x-p.x)-Math.abs(b.x-p.x))[0]; if (target && Math.abs(target.x-p.x)<600) { this.damageEnemy(target,27+this.save.damage*3); this.floatText(target.x,340,'ALLY HIT','#8cf1da',.6,13); } this.allyFire=.43; }
+      this.allyX += 175 * dt;
+      if (this.allyX > p.x + 430) this.allyX = p.x - 280;
+      this.allyY = 225 + Math.sin(this.time * 5) * 9;
+      this.allyFire -= dt;
+      if (this.allyFire <= 0) {
+        const nearby = this.enemies.filter(e => !e.dead && Math.abs(e.x - this.allyX) < 600);
+        const ahead = nearby.filter(e => e.x >= this.allyX - 60);
+        const target = (ahead.length ? ahead : nearby).sort((a,b) => Math.abs(a.x-this.allyX) - Math.abs(b.x-this.allyX))[0];
+        const startX = this.allyX - 40;
+        const targetX = target ? target.x : clamp(startX + 180, 35, this.length - 35);
+        this.allyBombs.push({ x:startX, y:this.allyY - 12, vx:clamp((targetX-startX)/.9,-340,480), vy:-80, angle:0 });
+        this.floatText(startX, this.allyY - 35, 'BOMB AWAY!', '#ffe1a3', .75, 14);
+        this.allyFire = 1.3; audio.play('grenade');
+      }
     }
+    for (const bomb of this.allyBombs) {
+      bomb.x += bomb.vx * dt; bomb.y += bomb.vy * dt; bomb.vy += 650 * dt; bomb.angle += 8 * dt;
+      if (bomb.y >= 405) {
+        bomb.y = 405; bomb.exploded = true;
+        this.bursts.push({x:bomb.x,y:396,radius:0,max:130,life:.4,color:'#ffbd69'});
+        for (const e of this.enemies) if (!e.dead && Math.abs(e.x-bomb.x)<130) this.damageEnemy(e,Math.round((105+this.save.damage*5)*(1-Math.abs(e.x-bomb.x)/260)));
+        for (let i=0;i<24;i++) this.particle(bomb.x,397,'#ffbf6f',190);
+        this.shake = Math.max(this.shake,7); audio.play('explosion');
+      }
+    }
+    this.allyBombs = this.allyBombs.filter(bomb => !bomb.exploded);
     if (this.spawnLeft === 0 && this.enemies.length === 0 && (!this.bossSpawned || this.mode==='survival' || this.wave===this.config.waves)) {
       this.waveDelay += dt;
       if (this.waveDelay > 2.3) {

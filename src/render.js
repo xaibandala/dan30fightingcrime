@@ -2,10 +2,26 @@ import { ENEMIES, LEVELS, WEAPONS } from './data.js';
 
 const officerSprite = new Image();
 officerSprite.src = '/assets/officer-hero.png';
+const justinSprite = new Image();
+justinSprite.src = '/assets/justin-biboy-hero.png';
+const flyingChrisSprite = new Image();
+flyingChrisSprite.src = '/assets/flying-chris.png';
 const zombieKingSprite = new Image();
 zombieKingSprite.src = '/assets/zombie-king.png';
-const muscleMutantsPhoto = new Image();
-muscleMutantsPhoto.src = '/assets/muscle-mutants-reference.png';
+const mutant28Sprite = new Image();
+mutant28Sprite.src = '/assets/mutant-28.png';
+const mutant27Sprite = new Image();
+mutant27Sprite.src = '/assets/mutant-27.png';
+const ebikeSprite = new Image();
+ebikeSprite.src = '/assets/gi-kumot-kumot-ebike.png';
+const normalZombieSprite = new Image();
+normalZombieSprite.src = '/assets/zombie-normal.png';
+const runnerZombieSprite = new Image();
+runnerZombieSprite.src = '/assets/zombie-runner.png';
+const tankZombieSprite = new Image();
+tankZombieSprite.src = '/assets/zombie-tank.png';
+const specialZombieSprite = new Image();
+specialZombieSprite.src = '/assets/zombie-special.png';
 
 const R = (ctx,x,y,w,h,c) => { ctx.fillStyle=c; ctx.fillRect(x,y,w,h); };
 const circle = (ctx,x,y,r,c) => { ctx.fillStyle=c; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill(); };
@@ -47,11 +63,19 @@ function background(g) {
 
 function shadow(c,x,w) { c.fillStyle='#13172966'; c.beginPath(); c.ellipse(x,3,w,7,0,0,Math.PI*2); c.fill(); }
 
-function drawPlayer(c,p,time,ally=false) {
+function drawPlayer(c,p,time) {
   const walk=Math.sin(time*13)*Math.min(1,Math.abs(p.vx||0)/180), bob=Math.abs(walk)*2;
   c.save(); c.translate(p.x,p.y-bob); c.scale(p.facing||1,1);
   if(p.invuln>0 && Math.floor(time*15)%2===0) c.globalAlpha=.5;
-  if(!ally && officerSprite.complete && officerSprite.naturalWidth) {
+  if(p.hero==='justin') {
+    shadow(c,0,22);
+    if(!p.alive) c.rotate(-Math.min(1,(p.deathAge||0)/.55)*1.2);
+    else { c.translate(-(p.shootPose||0)*30,0); c.rotate(walk*.018); c.scale(1+Math.sin(time*2)*.006,1-Math.sin(time*2)*.006); }
+    if(justinSprite.complete && justinSprite.naturalWidth) c.drawImage(justinSprite,-56,-116,112,116);
+    if(p.flash>0) { circle(c,57,-44,11,'#b8fff1'); text(c,'♪',63,-39,20,'#86f5ef','center'); }
+    c.restore(); return;
+  }
+  if(officerSprite.complete && officerSprite.naturalWidth) {
     shadow(c,0,23);
     if (!p.alive) c.rotate(-Math.min(1,(p.deathAge||0)/.55)*1.2);
     else { c.translate(-(p.shootPose||0)*30,0); c.rotate(walk*.018); c.scale(1+Math.sin(time*2)*.006,1-Math.sin(time*2)*.006); }
@@ -62,50 +86,68 @@ function drawPlayer(c,p,time,ally=false) {
   shadow(c,0,22);
   R(c,-14,-32+walk*4,11,31,'#1e3045'); R(c,3,-32-walk*4,11,31,'#1e3045');
   R(c,-17,-11+walk*4,15,9,'#121c29'); R(c,2,-11-walk*4,15,9,'#121c29');
-  R(c,-19,-73,38,44,ally?'#246b74':'#334353'); R(c,-14,-69,27,37,ally?'#367f85':'#485e6d');
+  R(c,-19,-73,38,44,'#334353'); R(c,-14,-69,27,37,'#485e6d');
   R(c,-20,-68,9,28,'#c99370'); R(c,13,-68,9,25,'#c99370');
   R(c,-22,-100,44,32,'#c99370'); R(c,-25,-94,8,17,'#c99370'); R(c,-19,-103,38,8,'#252c35');
   R(c,-19,-96,14,5,'#252c35'); R(c,4,-96,14,5,'#252c35');
   R(c,-13,-86,5,3,'#1d2931'); R(c,8,-86,5,3,'#1d2931');
   R(c,-3,-81,8,4,'#a66653'); R(c,-9,-74,17,3,'#51413c');
-  R(c,15,-61,24,9,ally?'#d3eadb':'#cfaa82'); R(c,35,-59,21,6,'#303946');
+  R(c,15,-61,24,9,'#cfaa82'); R(c,35,-59,21,6,'#303946');
   if(p.flash>0) { circle(c,59,-56,11,'#fff6ba'); circle(c,65,-56,6,'#ffb554'); }
   c.restore();
 }
 
-function drawMuscleMutant(c,e) {
-  const is28 = e.type === 'brute28';
-  const stride = Math.sin(e.phase * 2) * 5;
-  const skin = is28 ? '#c58d68' : '#ce9770';
+function drawFlyingChris(c,g) {
+  c.save();
+  c.translate(g.allyX,g.allyY+Math.sin(g.time*7)*4);
+  c.rotate(Math.sin(g.time*4)*.025);
+  for(let i=0;i<3;i++) line(c,-112-i*16,27+i*9,-145-i*16,27+i*9,'#f6c5f688',3);
+  if(flyingChrisSprite.complete && flyingChrisSprite.naturalWidth) c.drawImage(flyingChrisSprite,-115,-61,230,115);
+  c.restore();
+}
+
+function drawFeaturedEnemy(c,e,time) {
+  const ebike=e.type==='ebike';
+  const sprite=ebike?ebikeSprite:e.type==='brute28'?mutant28Sprite:mutant27Sprite;
+  const width=ebike?178:e.type==='brute28'?126:135;
+  const height=ebike?165:e.type==='brute28'?172:166;
+  const pulse=Math.sin(e.phase*2);
   c.save(); c.translate(e.x,e.y);
-  shadow(c,0,is28?41:36);
-  c.scale(is28?1.12:1,is28?1.07:1);
-  if(e.hurt>0) c.globalAlpha=.62;
-  circle(c,0,-92,51,'#a96ac83d');
-  R(c,-32,-40+stride,27,40,skin); R(c,5,-40-stride,27,40,skin);
-  R(c,-35,-10+stride,30,10,'#303045'); R(c,5,-10-stride,30,10,'#303045');
-  c.fillStyle=skin; c.beginPath(); c.moveTo(-40,-109); c.lineTo(40,-109); c.lineTo(29,-47); c.lineTo(-29,-47); c.closePath(); c.fill();
-  circle(c,-39,-99,20,skin); circle(c,39,-99,20,skin);
-  R(c,-57,-95,22,51,skin); R(c,35,-95,22+(e.attackPose||0)*60,51,skin);
-  circle(c,-46,-46,12,skin); circle(c,46+(e.attackPose||0)*60,-46,12,skin);
-  line(c,-31,-85,0,-78,'#9f664f',3); line(c,31,-85,0,-78,'#9f664f',3);
-  for(let y=-72;y<-51;y+=9) { line(c,-15,y,15,y,'#9f664f',2); line(c,0,y-4,0,y+6,'#9f664f',2); }
-  R(c,-31,-47,62,18,'#1d2531');
-  circle(c,27,-39,12,'#f5f0e5'); text(c,is28?'28':'27',27,-35,10,'#263446','center');
-  c.save(); c.beginPath(); c.ellipse(0,-130,23,27,0,0,Math.PI*2); c.clip();
-  if(muscleMutantsPhoto.complete && muscleMutantsPhoto.naturalWidth) {
-    const source = is28 ? [241,145,211,266] : [590,223,224,270];
-    c.drawImage(muscleMutantsPhoto,...source,-23,-157,46,54);
-  } else R(c,-23,-157,46,54,skin);
+  shadow(c,0,ebike?68:43);
+  c.scale(e.x > e.targetX ? 1 : -1,1);
+  if(ebike) {
+    for(let i=0;i<3;i++) line(c,75+i*10,-28-i*12,105+i*10,-28-i*12,'#be74f4aa',3);
+  }
+  c.translate(0,-Math.abs(pulse)*(ebike?1:3));
+  c.rotate((ebike ? .012 : e.type==='brute27' ? .025 : .015)*pulse-(e.attackPose||0)*(ebike ? .07 : .38));
+  if(e.hurt>0) c.globalAlpha=.58;
+  if(sprite.complete && sprite.naturalWidth) c.drawImage(sprite,-width/2,-height,width,height);
   c.restore();
-  c.strokeStyle='#472e39'; c.lineWidth=3; c.beginPath(); c.ellipse(0,-130,23,27,0,0,Math.PI*2); c.stroke();
-  c.restore();
-  if(e.hp<e.maxHp) { R(c,e.x-43,e.y-(is28?177:164),86,6,'#2a2331'); R(c,e.x-43,e.y-(is28?177:164),86*Math.max(0,e.hp/e.maxHp),6,'#e4a273'); }
+  if(e.hp<e.maxHp) { R(c,e.x-45,e.y-height-10,90,6,'#2a2331'); R(c,e.x-45,e.y-height-10,90*Math.max(0,e.hp/e.maxHp),6,ebike?'#ef83d6':'#d8a071'); }
 }
 
 function drawEnemy(c,e,time) {
   const s=ENEMIES[e.type], b=e.type==='boss', tank=e.type==='tank', scale=b?1.55:tank?1.23:e.type==='runner'?.85:1;
-  if (e.type === 'brute28' || e.type === 'brute27') { drawMuscleMutant(c,e); return; }
+  if (e.type === 'brute28' || e.type === 'brute27' || e.type === 'ebike') { drawFeaturedEnemy(c,e,time); return; }
+  const illustrated = {
+    normal: [normalZombieSprite, 120, 128],
+    runner: [runnerZombieSprite, 142, 104],
+    tank: [tankZombieSprite, 168, 162],
+    special: [specialZombieSprite, 128, 144],
+  }[e.type];
+  if (illustrated && illustrated[0].complete && illustrated[0].naturalWidth) {
+    const [sprite,width,height] = illustrated;
+    c.save(); c.translate(e.x,e.y);
+    shadow(c,0,width*.24);
+    c.scale(e.x < (e.targetX||e.x+1) ? 1 : -1,1);
+    c.translate(0,-Math.abs(Math.sin(e.phase*2))*(e.type==='runner'?5:2));
+    c.rotate(Math.sin(e.phase*2)*.018-(e.attackPose||0)*.18);
+    if(e.hurt>0) c.globalAlpha=.58;
+    c.drawImage(sprite,-width/2,-height,width,height);
+    c.restore();
+    if(e.hp<e.maxHp) { R(c,e.x-s.size,e.y-height-9,s.size*2,5,'#261f30'); R(c,e.x-s.size,e.y-height-9,s.size*2*Math.max(0,e.hp/e.maxHp),5,'#a8dd8c'); }
+    return;
+  }
   if (b && zombieKingSprite.complete && zombieKingSprite.naturalWidth) {
     c.save(); c.translate(e.x,e.y);
     shadow(c,0,48);
@@ -149,10 +191,16 @@ export function renderGame(g) {
   c.save(); c.translate(-g.camera,0);
   for(const pickup of g.pickups) if(pickup.x>g.camera-30&&pickup.x<g.camera+990) drawPickup(c,pickup);
   for(const e of g.enemies) if(e.x>g.camera-100&&e.x<g.camera+1060) { e.targetX=p.x; drawEnemy(c,e,g.time); }
-  if(g.allyTime>0) drawPlayer(c,{x:p.x-68,y:430,vx:0,facing:p.facing,invuln:0,flash:Math.sin(g.time*15)>0?.03:0},g.time,true);
+  if(g.allyTime>0) drawFlyingChris(c,g);
   drawPlayer(c,p,g.time);
-  for(const s of g.shots) { if(s.type==='rocket') { circle(c,s.x,s.y,11,'#f16854'); circle(c,s.x-s.vx*.013,s.y,8,'#ffd080'); } else { R(c,s.x-6,s.y-2,13,4,WEAPONS[s.type].color); circle(c,s.x,s.y,3,'#fffbd8'); } }
-  for(const s of g.hostileShots) { circle(c,s.x,s.y,s.size,s.boss?'#f275bd':'#b27ae0'); circle(c,s.x,s.y,s.size*.5,s.boss?'#ffefb0':'#f3b7ec'); }
+  for(const bomb of g.allyBombs || []) {
+    c.save(); c.translate(bomb.x,bomb.y); c.rotate(bomb.angle);
+    circle(c,0,0,10,'#1f2534'); circle(c,-3,-3,3,'#8791a0');
+    line(c,3,-7,7,-15,'#eac177',2); circle(c,8,-16,4,'#ffbd62');
+    c.restore();
+  }
+  for(const s of g.shots) { if(s.hero==='justin') { circle(c,s.x,s.y,s.type==='rocket'?14:9,'#8df6eb88'); text(c,s.type==='rocket'?'♫':'♪',s.x,s.y+6,s.type==='rocket'?23:18,s.type==='shotgun'?'#ffb1eb':'#b5fff1','center'); } else if(s.type==='rocket') { circle(c,s.x,s.y,11,'#f16854'); circle(c,s.x-s.vx*.013,s.y,8,'#ffd080'); } else { R(c,s.x-6,s.y-2,13,4,WEAPONS[s.type].color); circle(c,s.x,s.y,3,'#fffbd8'); } }
+  for(const s of g.hostileShots) { if(s.kind==='sonic') text(c,'♫',s.x,s.y+6,22,'#ff9eed','center'); else { circle(c,s.x,s.y,s.size,s.boss?'#f275bd':'#b27ae0'); circle(c,s.x,s.y,s.size*.5,s.boss?'#ffefb0':'#f3b7ec'); } }
   for(const b of g.bursts) { c.strokeStyle=b.color; c.lineWidth=13*b.life/.4; c.beginPath(); c.arc(b.x,b.y,b.radius,0,Math.PI*2); c.stroke(); }
   for(const part of g.particles) { c.globalAlpha=Math.min(1,part.life/.35); R(c,part.x,part.y,part.size,part.size,part.color); c.globalAlpha=1; }
   for(const f of g.floaters) { c.globalAlpha=Math.min(1,f.life/.25); text(c,f.text,f.x,f.y,f.size,f.color,'center'); c.globalAlpha=1; }

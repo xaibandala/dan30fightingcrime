@@ -15,9 +15,14 @@ export class ArcadeAudio {
       pistol: [420,.075,'square',.08,130], shotgun: [170,.18,'sawtooth',.13,45], rifle: [540,.045,'square',.07,230], rocket: [210,.23,'sawtooth',.13,35],
       hit: [160,.06,'triangle',.06,70], hurt: [110,.24,'sawtooth',.12,45], switch: [430,.08,'sine',.08,650],
       explosion: [100,.38,'sawtooth',.16,26], badge: [700,.12,'sine',.07,1000], pickup: [530,.16,'sine',.08,900],
-      victory: [600,.36,'triangle',.11,1200], defeat: [240,.5,'triangle',.12,65], menu: [510,.07,'sine',.06,740], grenade: [240,.17,'sawtooth',.09,70]
+      victory: [600,.36,'triangle',.11,1200], defeat: [240,.5,'triangle',.12,65], menu: [510,.07,'sine',.06,740], grenade: [240,.17,'sawtooth',.09,70], sonic: [680,.18,'sine',.09,290]
     };
     if (sounds[name]) this.tone(...sounds[name]);
+  }
+  playNote(weapon) {
+    const notes = { pistol: [523,.12], shotgun: [392,.22], rifle: [659,.09], rocket: [196,.4] };
+    const [pitch,duration] = notes[weapon] || notes.pistol;
+    this.tone(pitch,duration,'triangle',weapon === 'rocket' ? .14 : .08,pitch*1.5);
   }
   tickMusic(dt, active) {
     if (!active || !this.settings.music || !this.ctx) return;

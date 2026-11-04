@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Flying Chris · Ally Preview</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 25%,#263453,#101827 75%);color:#fff0d6;font-family:Arial,Helvetica,sans-serif;display:grid;place-items:center;padding:24px}main{width:min(100%,1020px)}.eyebrow{color:#f4b878;font-size:11px;font-weight:900;letter-spacing:2px}h1{font-size:clamp(36px,6vw,70px);letter-spacing:-3px;line-height:1;margin:12px 0}p{color:#bfcbd0;line-height:1.55;margin:0 0 22px}.stage{height:470px;position:relative;isolation:isolate;overflow:hidden;border:4px solid #e5b879;border-radius:12px;background:linear-gradient(#7d9fba 0,#f6b98c 70%,#72717c 71%,#5c5c68 100%);box-shadow:0 25px 55px #0009}.sun{position:absolute;right:11%;top:38px;width:91px;height:91px;border-radius:50%;background:#fff0bc;box-shadow:0 0 60px #ffe0a488}.buildings{position:absolute;inset:180px 0 67px;background:repeating-linear-gradient(90deg,#736f83 0 80px,#536d7c 81px 145px,#a27570 146px 228px,#856d80 229px 305px);clip-path:polygon(0 43%,8% 43%,8% 4%,18% 4%,18% 30%,30% 30%,30% 12%,45% 12%,45% 42%,58% 42%,58% 0,71% 0,71% 28%,82% 28%,82% 9%,92% 9%,92% 37%,100% 37%,100% 100%,0 100%);opacity:.82}.road{position:absolute;left:0;right:0;bottom:0;height:70px;background:#474755;border-top:8px solid #d7ba87}.road:after{content:"";position:absolute;top:40px;left:0;right:0;border-top:6px dashed #e7d6a7}.flyer{position:absolute;left:0;top:70px;width:min(47%,420px);min-width:250px;filter:drop-shadow(12px 14px 7px #17223588);animation:flyby 6s linear infinite;z-index:2}@keyframes flyby{0%{transform:translateX(-100%) translateY(4px) rotate(-4deg)}42%{transform:translateX(90%) translateY(-8px) rotate(2deg)}100%{transform:translateX(340%) translateY(5px) rotate(-2deg)}}.bomb{position:absolute;left:49%;top:168px;width:27px;height:27px;border:4px solid #f4e2b5;border-radius:50%;background:#252b36;box-shadow:inset -4px -3px 0 #141822,0 0 10px #ffe2a7;z-index:3;animation:bombfall 6s linear infinite}.bomb:before{content:"";position:absolute;left:9px;top:-16px;width:4px;height:12px;background:#f7c967;transform:rotate(35deg)}.bomb:after{content:"";position:absolute;left:14px;top:-20px;width:9px;height:9px;background:#fff7b4;border-radius:50%;box-shadow:0 0 12px #ffad53}@keyframes bombfall{0%,34%{opacity:0;transform:translate(0,0) rotate(0)}38%{opacity:1;transform:translate(0,0) rotate(30deg)}53%{opacity:1;transform:translate(145px,214px) rotate(520deg)}54%,100%{opacity:0;transform:translate(145px,214px) rotate(520deg)}}.blast{position:absolute;left:calc(49% + 145px);bottom:66px;width:70px;height:70px;margin-left:-35px;border:9px solid #ffda83;border-radius:50%;box-shadow:0 0 0 10px #ff8e4b88,0 0 40px #ffac4b;z-index:4;animation:blast 6s ease-out infinite}@keyframes blast{0%,52%{opacity:0;transform:scale(.15)}54%{opacity:1;transform:scale(1.1)}64%,100%{opacity:0;transform:scale(2.5)}}.caption{position:absolute;left:20px;bottom:20px;z-index:5;color:#fff4da;background:#192535d9;padding:10px 13px;font-size:11px;font-weight:900;letter-spacing:1px}.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:20px}.actions a{background:#efb575;color:#1c2233;padding:13px 19px;border-radius:5px;text-decoration:none;font-size:12px;font-weight:900}.actions a:last-child{background:#303d55;color:#fff0d6}@media(max-width:600px){body{padding:12px}.stage{height:350px}.buildings{top:120px}.flyer{top:58px;min-width:210px}.bomb{top:135px;left:36%}@keyframes bombfall{0%,34%{opacity:0;transform:translate(0,0) rotate(0)}38%{opacity:1;transform:translate(0,0) rotate(30deg)}53%{opacity:1;transform:translate(110px,140px) rotate(520deg)}54%,100%{opacity:0;transform:translate(110px,140px) rotate(520deg)}}.blast{left:calc(36% + 110px)}.caption{font-size:9px;max-width:80%}}
+  </style>
+</head>
+<body>
+  <main>
+    <div class="eyebrow">OFFICER: ZOMBIE MAYHEM · UNLOCKABLE ALLY</div>
+    <h1>FLYING CHRIS</h1>
+    <p>Unlock Flying Chris in Weapons &amp; Upgrades, then press E to call him in. He flies overhead and throws bombs that explode around nearby enemies.</p>
+    <div class="stage" aria-label="Animated Flying Chris soaring over the street and dropping an exploding bomb">
+      <div class="sun"></div><div class="buildings"></div><div class="road"></div>
+      <img class="flyer" src="/assets/flying-chris.png" alt="Flying Chris with his glider and bomb" />
+      <div class="bomb"></div><div class="blast"></div>
+      <div class="caption">FLY OVERHEAD · THROW BOMB · AREA EXPLOSION</div>
+    </div>
+    <div class="actions"><a href="/">PLAY THE GAME →</a><a href="/mutants-preview.html">SEE THE ENEMIES</a></div>
+  </main>
+</body>
+</html>
