@@ -278,4 +278,18 @@ button:disabled{cursor:not-allowed}
 @media(max-width:720px){.hero-select-grid{grid-template-columns:1fr}.hero-card-art{height:220px}}
 @media(max-width:460px){.header-right .wallet{display:none}.hero-header-button{font-size:8px;padding:8px}}
 
+@media(max-width:460px) and (orientation:portrait){
+  .game-bottom{min-height:72px}
+  .abilities span:last-child{display:block}
+  .abilities span{font-size:0}
+  .abilities b{font-size:9px}
+  .abilities em{font-size:8px}
+  .touch-controls{height:116px;padding:7px 6px max(7px,env(safe-area-inset-bottom));gap:5px}
+  .touch-group{gap:5px}
+  .touch-button{min-width:42px;height:48px;font-size:13px}
+  .touch-button.jump{font-size:10px}
+  .skill-group{display:grid;grid-template-columns:repeat(3,42px);gap:5px}
+  .skill-group .touch-button.fire{grid-column:span 2;min-width:0}
+}
+
 

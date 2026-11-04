@@ -1,4 +1,4 @@
-import { WEAPONS, ENEMIES, LEVELS } from './data.js';
+import { WEAPONS, ENEMIES, LEVELS, DIFFICULTIES } from './data.js';
 import { audio } from './audio.js';
 import { renderGame } from './render.js';
 
@@ -10,12 +10,13 @@ export class GameEngine {
     this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.mode = mode; this.level = level;
     this.config = LEVELS[level] || LEVELS[0]; this.length = mode === 'survival' ? 6000 : this.config.length;
     this.save = structuredClone(save); this.hero = this.save.hero === 'justin' ? 'justin' : 'officer'; this.onHud = onHud; this.onSave = onSave; this.onFinish = onFinish;
+    this.difficulty = DIFFICULTIES[this.save.settings?.difficulty] || DIFFICULTIES.medium;
     this.keys = new Set(); this.paused = false; this.done = false; this.time = 0; this.last = 0;
     this.wave = 1; this.waveTotal = mode === 'survival' ? Infinity : this.config.waves;
     this.spawnLeft = 0; this.spawnClock = 0; this.waveDelay = 0; this.bossSpawned = false;
-    this.player = { x: 280, y: 430, vx: 0, facing: 1, hero: this.hero, hp: 100 + this.save.health * 20, maxHp: 100 + this.save.health * 20, invuln: 0, flash: 0, shootPose: 0, alive: true };
-    this.weapon = 'pistol'; this.availableWeapons = new Set(this.save.unlocked); this.ammo = { shotgun: 28, rifle: 140, rocket: 12 }; this.fireClock = 0;
-    this.grenadeClock = 0; this.allyClock = 0; this.allyTime = 0; this.allyFire = 0; this.allyX = this.player.x - 260; this.allyY = 225; this.allyBombs = []; this.rapidTime = 0;
+    this.player = { x: 280, y: 430, vx: 0, vy: 0, grounded: true, facing: 1, hero: this.hero, hp: 100 + this.save.health * 20, maxHp: 100 + this.save.health * 20, invuln: 0, flash: 0, shootPose: 0, alive: true };
+    this.weapon = 'pistol'; this.availableWeapons = new Set(['pistol', 'shotgun', ...this.save.unlocked]); this.ammo = { shotgun: 28, rifle: 140, rocket: 12 }; this.fireClock = 0;
+    this.grenadeClock = 0; this.allyClock = 0; this.allyTime = 0; this.allyFire = 0; this.allyX = this.player.x - 260; this.allyY = 225; this.allyBombs = []; this.shieldClock = 0; this.shieldTime = 0; this.rapidTime = 0;
     this.score = 0; this.combo = 0; this.comboTime = 0; this.camera = 0; this.shake = 0; this.hudClock = 0;
     this.enemies = []; this.shots = []; this.hostileShots = []; this.particles = []; this.pickups = []; this.floaters = []; this.bursts = [];
     this.resizeObserver = new ResizeObserver(() => this.resize()); this.resizeObserver.observe(canvas);
@@ -28,15 +29,25 @@ export class GameEngine {
   }
   destroy() { cancelAnimationFrame(this.raf); this.resizeObserver.disconnect(); this.keys.clear(); }
   setPaused(value) { this.paused = value; if (value) this.keys.clear(); this.last = performance.now(); }
-  press(key) { if (this.paused || this.done || !this.player.alive) return; this.keys.add(key); if (key === 'switch') this.switchWeapon(); if (key === 'grenade') this.grenade(); if (key === 'ability') this.ability(); }
+  press(key) { if (this.paused || this.done || !this.player.alive) return; this.keys.add(key); if (key === 'jump') this.jump(); if (key === 'shield') this.shield(); if (key === 'switch') this.switchWeapon(); if (key === 'grenade') this.grenade(); if (key === 'ability') this.ability(); }
   release(key) { this.keys.delete(key); }
+  jump() {
+    if (!this.player.grounded) return;
+    this.player.grounded = false; this.player.vy = -600; audio.play('jump');
+  }
+  shield() {
+    if (this.shieldClock > 0) return;
+    this.shieldClock = 10; this.shieldTime = 2.5;
+    this.floatText(this.player.x,this.player.y-120,'SHIELD UP!','#a0efff',.8,17);
+    audio.play('shield');
+  }
   switchWeapon() {
     const available = [...this.availableWeapons].filter(w => w === 'pistol' || this.ammo[w] > 0);
-    const at = available.indexOf(this.weapon); this.weapon = available[(at + 1) % available.length] || 'pistol'; audio.play('switch'); this.emitHud();
+    const at = available.indexOf(this.weapon); this.weapon = available[(at + 1) % available.length] || 'pistol'; audio.play('switch'); this.floatText(this.player.x, this.player.y - 125, WEAPONS[this.weapon].name.toUpperCase(), '#ffe39f', .7, 15); this.emitHud();
   }
   beginWave() {
     const final = this.mode === 'story' && this.level === 2 && this.wave === this.config.waves;
-    this.spawnLeft = final ? 9 : Math.min(3 + this.wave * 2 + this.level * 2, 27);
+    this.spawnLeft = Math.ceil((final ? 9 : Math.min(3 + this.wave * 2 + this.level * 2, 27)) * this.difficulty.spawn);
     this.featuredQueue = [];
     if ((this.mode === 'story' && this.level >= 1) || this.mode === 'survival') {
       if (this.wave === 2) this.featuredQueue.push('ebike');
@@ -46,7 +57,7 @@ export class GameEngine {
     this.spawnClock = .3; this.waveDelay = 0;
     this.floatText(this.player.x, 290, final ? 'FINAL WAVE · ZOMBIE KING' : `WAVE ${this.wave}`, '#ffe68b', 1.9, 26);
     const justinQuips = ['JUSTIN BIBOY: Turn it up!', 'JUSTIN BIBOY: These notes hit hard!', 'JUSTIN BIBOY: This crowd is wild!'];
-    const quip = this.hero === 'justin' ? justinQuips[(this.wave - 1) % justinQuips.length] : this.mode === 'survival' ? 'OFFICER: Overtime again?' : this.config.quips[(this.wave - 1) % this.config.quips.length];
+    const quip = this.hero === 'justin' ? justinQuips[(this.wave - 1) % justinQuips.length] : this.mode === 'survival' ? 'OFFICER DAN: Overtime again?' : this.config.quips[(this.wave - 1) % this.config.quips.length];
     this.floatText(this.player.x, 255, quip, '#d6fbef', 2.6, 15);
     if (this.mode === 'story' && this.level === 1 && (this.wave === 2 || this.wave === 4)) {
       this.drop(clamp(this.player.x + 75, 45, this.length - 45), 'weapon', this.wave === 2 ? 'shotgun' : 'rifle');
@@ -55,7 +66,8 @@ export class GameEngine {
   spawnEnemy(type) {
     const stat = ENEMIES[type], side = Math.random() < .5 ? -1 : 1;
     const x = clamp(this.player.x + side * between(550, 770), 35, this.length - 35);
-    this.enemies.push({ type, x, y: 430, hp: stat.hp * (1 + (this.mode === 'survival' ? (this.wave - 1) * .09 : this.level * .12)), maxHp: stat.hp * (1 + (this.mode === 'survival' ? (this.wave - 1) * .09 : this.level * .12)), attack: between(.5, 1.4), attackPose: 0, hurt: 0, phase: between(0, 7), dead: false, summoned: false });
+    const hp = stat.hp * (1 + (this.mode === 'survival' ? (this.wave - 1) * .09 : this.level * .12)) * this.difficulty.hp;
+    this.enemies.push({ type, x, y: 430, hp, maxHp: hp, attack: between(.5, 1.4), attackPose: 0, hurt: 0, phase: between(0, 7), dead: false, summoned: false });
   }
   chooseEnemy() {
     const r = Math.random();
@@ -80,7 +92,7 @@ export class GameEngine {
     const p = this.player, count = this.weapon === 'shotgun' ? 6 : 1;
     for (let i = 0; i < count; i++) {
       const spread = this.weapon === 'shotgun' ? (i - 2.5) * 31 : this.weapon === 'rifle' ? between(-8,8) : 0;
-      this.shots.push({ x: p.x + p.facing * 49, y: (this.hero === 'justin' ? 366 : 347) + between(-3,3), vx: p.facing * w.speed, vy: spread, life: this.weapon === 'shotgun' ? .34 : 1.3, damage: w.damage * (1 + this.save.damage * .18), type: this.weapon, hero: this.hero, hit: new Set() });
+      this.shots.push({ x: p.x + p.facing * 49, y: (this.hero === 'justin' ? 366 : 347) + (p.y - 430) + between(-3,3), vx: p.facing * w.speed, vy: spread, life: this.weapon === 'shotgun' ? .34 : 1.3, damage: w.damage * (1 + this.save.damage * .18), type: this.weapon, hero: this.hero, hit: new Set() });
     }
     p.shootPose = .12; p.flash = .095;
     if (this.weapon === 'shotgun' || this.weapon === 'rocket') this.shake = this.weapon === 'rocket' ? 10 : 4;
@@ -98,8 +110,8 @@ export class GameEngine {
     audio.play('explosion');
   }
   ability() {
-    if (this.allyClock > 0 || this.done || this.paused || !this.save.ally) return;
-    this.allyClock = 24; this.allyTime = 8; this.allyFire = .45; this.allyX = this.player.x - 260; this.allyY = 225;
+    if (this.allyClock > 0 || this.done || this.paused) return;
+    this.allyClock = 30; this.allyTime = 8; this.allyFire = .45; this.allyX = this.player.x - 260; this.allyY = 225;
     this.floatText(this.player.x, 310, 'FLYING CHRIS!', '#ffd49a', 1.5, 21); audio.play('pickup');
   }
   damageEnemy(e, amount) {
@@ -121,6 +133,7 @@ export class GameEngine {
   }
   damagePlayer(amount) {
     const p = this.player; if (p.invuln > 0 || !p.alive) return;
+    if (this.shieldTime > 0) { this.floatText(p.x,p.y-85,'BLOCKED','#a8f0ff',.45,15); audio.play('shieldHit'); return; }
     p.hp = Math.max(0, p.hp - amount); p.invuln = .95; this.shake = 8; this.floatText(p.x, 330, `−${amount}`, '#ff687b', .9, 23); audio.play('hurt');
     if (p.hp <= 0) { p.alive = false; p.deathAge = 0; this.keys.clear(); this.emitHud(); }
   }
@@ -146,7 +159,7 @@ export class GameEngine {
     this.onFinish({ win, score: this.score, wave: this.wave, time: Math.floor(this.time), mode: this.mode, level: this.level });
   }
   emitHud() {
-    this.onHud({ hp: Math.ceil(this.player.hp), maxHp: this.player.maxHp, weapon: this.weapon, ammo: this.weapon === 'pistol' ? '∞' : this.ammo[this.weapon], badges: this.save.badges, score: this.score, wave: this.wave, remaining: this.spawnLeft + this.enemies.filter(e => !e.dead).length, time: Math.floor(this.time), grenade: Math.ceil(this.grenadeClock), ability: Math.ceil(this.allyClock), rapid: Math.ceil(this.rapidTime), combo: this.combo, boss: this.enemies.find(e => e.type === 'boss' && !e.dead)?.hp || 0, bossMax: ENEMIES.boss.hp * (1 + this.level * .12) });
+    this.onHud({ hp: Math.ceil(this.player.hp), maxHp: this.player.maxHp, weapon: this.weapon, ammo: this.weapon === 'pistol' ? '∞' : this.ammo[this.weapon], badges: this.save.badges, score: this.score, wave: this.wave, remaining: this.spawnLeft + this.enemies.filter(e => !e.dead).length, time: Math.floor(this.time), grenade: Math.ceil(this.grenadeClock), ability: Math.ceil(this.allyClock), shield: Math.ceil(this.shieldClock), shieldActive: Math.ceil(this.shieldTime), rapid: Math.ceil(this.rapidTime), combo: this.combo, boss: this.enemies.find(e => e.type === 'boss' && !e.dead)?.hp || 0, bossMax: ENEMIES.boss.hp * (1 + this.level * .12) * this.difficulty.hp });
   }
   frame(now) {
     this.raf = requestAnimationFrame(this.frame);
@@ -162,9 +175,13 @@ export class GameEngine {
     const dir = (this.keys.has('right') ? 1 : 0) - (this.keys.has('left') ? 1 : 0);
     p.vx += ((dir * 225) - p.vx) * Math.min(1, dt * 12);
     p.x = clamp(p.x + p.vx * dt, 34, this.length - 34);
+    if (!p.grounded) {
+      p.vy += 1500 * dt; p.y += p.vy * dt;
+      if (p.y >= 430) { p.y = 430; p.vy = 0; p.grounded = true; }
+    }
     if (dir) p.facing = dir;
     this.camera += (clamp(p.x - 300, 0, this.length - 960) - this.camera) * Math.min(1, dt * 6);
-    this.fireClock = Math.max(0, this.fireClock - dt); this.grenadeClock = Math.max(0, this.grenadeClock - dt); this.allyClock = Math.max(0, this.allyClock - dt);
+    this.fireClock = Math.max(0, this.fireClock - dt); this.grenadeClock = Math.max(0, this.grenadeClock - dt); this.allyClock = Math.max(0, this.allyClock - dt); this.shieldClock = Math.max(0, this.shieldClock - dt); this.shieldTime = Math.max(0, this.shieldTime - dt);
     this.allyTime = Math.max(0, this.allyTime - dt); this.rapidTime = Math.max(0, this.rapidTime - dt); p.invuln = Math.max(0, p.invuln - dt); p.flash = Math.max(0,p.flash-dt); p.shootPose = Math.max(0,p.shootPose-dt); this.shake *= Math.max(0,1-dt*10);
     if (this.keys.has('shoot')) this.fire();
     if (this.comboTime > 0) { this.comboTime -= dt; if (this.comboTime <= 0) this.combo = 0; }
@@ -178,27 +195,27 @@ export class GameEngine {
     }
     for (const e of this.enemies) {
       if (e.dead) continue;
-      const s = ENEMIES[e.type], delta = p.x - e.x, ad = Math.abs(delta); e.phase += dt * (s.speed / 35); e.hurt = Math.max(0,e.hurt-dt); e.attackPose = Math.max(0,e.attackPose-dt); e.attack -= dt;
+      const s = ENEMIES[e.type], delta = p.x - e.x, ad = Math.abs(delta); e.phase += dt * (s.speed * this.difficulty.speed / 35); e.hurt = Math.max(0,e.hurt-dt); e.attackPose = Math.max(0,e.attackPose-dt); e.attack -= dt;
       if (e.type === 'boss' && !e.summoned && e.hp <= e.maxHp * .55) {
         e.summoned = true; this.spawnEnemy('runner'); this.spawnEnemy('runner');
         this.floatText(e.x, 255, 'THE KING CALLS REINFORCEMENTS', '#ffb1d9', 1.7, 18);
       }
       const rush = e.type === 'brute27' && ad < 300 ? 1.45 : 1;
-      if (ad > s.size + 19) e.x += Math.sign(delta) * s.speed * rush * (1 + (this.mode === 'survival' ? this.wave * .035 : this.level * .08)) * dt;
-      if (ad < s.size + 22 && e.attack <= 0) { this.damagePlayer(s.damage); e.attackPose = .18; e.attack = e.type === 'runner' ? 1.05 : 1.5; }
+      if (ad > s.size + 19) e.x += Math.sign(delta) * s.speed * this.difficulty.speed * rush * (1 + (this.mode === 'survival' ? this.wave * .035 : this.level * .08)) * dt;
+      if (ad < s.size + 22 && p.y > 390 && e.attack <= 0) { this.damagePlayer(Math.ceil(s.damage*this.difficulty.damage)); e.attackPose = .18; e.attack = e.type === 'runner' ? 1.05 : 1.5; }
       if ((e.type === 'special' || e.type === 'boss' || e.type === 'ebike') && ad < 650 && ad > 110 && e.attack <= 0) {
         e.attackPose = .18;
         if (e.type === 'boss') {
           for (const direction of [-1, 1]) for (const height of [358, 385, 410])
-            this.hostileShots.push({x:e.x+direction*34,y:height,vx:direction*265,life:3,damage:s.damage,size:height===385?14:9,boss:true});
+            this.hostileShots.push({x:e.x+direction*34,y:height,vx:direction*265,life:3,damage:Math.ceil(s.damage*this.difficulty.damage),size:height===385?14:9,boss:true});
           this.floatText(e.x, 280, 'ROYAL VOLLEY!', '#f3b7ec', .8, 16);
           e.attack = 2.1;
         } else if (e.type === 'ebike') {
-          this.hostileShots.push({x:e.x,y:375,vx:Math.sign(delta)*390,life:2.4,damage:s.damage,size:12,kind:'sonic'});
+          this.hostileShots.push({x:e.x,y:375,vx:Math.sign(delta)*390,life:2.4,damage:Math.ceil(s.damage*this.difficulty.damage),size:12,kind:'sonic'});
           this.floatText(e.x, 277, 'GI KUMOT KUMOT!', '#f4aceb', .9, 15);
           audio.play('sonic'); e.attack = 1.75;
         } else {
-          this.hostileShots.push({x:e.x,y:380,vx:Math.sign(delta)*310,life:3,damage:s.damage,size:8}); e.attack = 2.3;
+          this.hostileShots.push({x:e.x,y:380,vx:Math.sign(delta)*310,life:3,damage:Math.ceil(s.damage*this.difficulty.damage),size:8}); e.attack = 2.3;
         }
       }
     }
@@ -219,7 +236,7 @@ export class GameEngine {
         }
       }
     }
-    for (const shot of this.hostileShots) { shot.x += shot.vx*dt; shot.life-=dt; if (Math.abs(shot.x-p.x)<22 && Math.abs(shot.y-390)<40) { this.damagePlayer(shot.damage); shot.life=-1; } }
+    for (const shot of this.hostileShots) { shot.x += shot.vx*dt; shot.life-=dt; if (Math.abs(shot.x-p.x)<22 && Math.abs(shot.y-(p.y-55))<40) { this.damagePlayer(shot.damage); shot.life=-1; } }
     for (const pickup of this.pickups) { pickup.phase+=dt*4; pickup.life-=dt; if (Math.abs(pickup.x-p.x)<30) this.collect(pickup); }
     for (const part of this.particles) { part.x+=part.vx*dt; part.y+=part.vy*dt; part.vy+=250*dt; part.life-=dt; }
     for (const f of this.floaters) { f.y-=28*dt; f.life-=dt; }

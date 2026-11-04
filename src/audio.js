@@ -13,9 +13,9 @@ export class ArcadeAudio {
   play(name) {
     const sounds = {
       pistol: [420,.075,'square',.08,130], shotgun: [170,.18,'sawtooth',.13,45], rifle: [540,.045,'square',.07,230], rocket: [210,.23,'sawtooth',.13,35],
-      hit: [160,.06,'triangle',.06,70], hurt: [110,.24,'sawtooth',.12,45], switch: [430,.08,'sine',.08,650],
+      hit: [160,.06,'triangle',.06,70], hurt: [110,.24,'sawtooth',.12,45], switch: [430,.08,'sine',.08,650], jump: [260,.16,'triangle',.07,480],
       explosion: [100,.38,'sawtooth',.16,26], badge: [700,.12,'sine',.07,1000], pickup: [530,.16,'sine',.08,900],
-      victory: [600,.36,'triangle',.11,1200], defeat: [240,.5,'triangle',.12,65], menu: [510,.07,'sine',.06,740], grenade: [240,.17,'sawtooth',.09,70], sonic: [680,.18,'sine',.09,290]
+      victory: [600,.36,'triangle',.11,1200], defeat: [240,.5,'triangle',.12,65], menu: [510,.07,'sine',.06,740], grenade: [240,.17,'sawtooth',.09,70], sonic: [680,.18,'sine',.09,290], shield: [390,.22,'sine',.09,820], shieldHit: [780,.08,'triangle',.06,460]
     };
     if (sounds[name]) this.tone(...sounds[name]);
   }

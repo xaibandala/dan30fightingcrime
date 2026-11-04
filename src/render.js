@@ -68,7 +68,7 @@ function drawPlayer(c,p,time) {
   c.save(); c.translate(p.x,p.y-bob); c.scale(p.facing||1,1);
   if(p.invuln>0 && Math.floor(time*15)%2===0) c.globalAlpha=.5;
   if(p.hero==='justin') {
-    shadow(c,0,22);
+    if(p.y>=429) shadow(c,0,22);
     if(!p.alive) c.rotate(-Math.min(1,(p.deathAge||0)/.55)*1.2);
     else { c.translate(-(p.shootPose||0)*30,0); c.rotate(walk*.018); c.scale(1+Math.sin(time*2)*.006,1-Math.sin(time*2)*.006); }
     if(justinSprite.complete && justinSprite.naturalWidth) c.drawImage(justinSprite,-56,-116,112,116);
@@ -76,14 +76,14 @@ function drawPlayer(c,p,time) {
     c.restore(); return;
   }
   if(officerSprite.complete && officerSprite.naturalWidth) {
-    shadow(c,0,23);
+    if(p.y>=429) shadow(c,0,23);
     if (!p.alive) c.rotate(-Math.min(1,(p.deathAge||0)/.55)*1.2);
     else { c.translate(-(p.shootPose||0)*30,0); c.rotate(walk*.018); c.scale(1+Math.sin(time*2)*.006,1-Math.sin(time*2)*.006); }
     c.drawImage(officerSprite,-56,-116,112,116);
     if(p.flash>0) { circle(c,48,-83,10,'#fff5af'); circle(c,55,-83,5,'#ffae51'); }
     c.restore(); return;
   }
-  shadow(c,0,22);
+  if(p.y>=429) shadow(c,0,22);
   R(c,-14,-32+walk*4,11,31,'#1e3045'); R(c,3,-32-walk*4,11,31,'#1e3045');
   R(c,-17,-11+walk*4,15,9,'#121c29'); R(c,2,-11-walk*4,15,9,'#121c29');
   R(c,-19,-73,38,44,'#334353'); R(c,-14,-69,27,37,'#485e6d');
@@ -192,7 +192,14 @@ export function renderGame(g) {
   for(const pickup of g.pickups) if(pickup.x>g.camera-30&&pickup.x<g.camera+990) drawPickup(c,pickup);
   for(const e of g.enemies) if(e.x>g.camera-100&&e.x<g.camera+1060) { e.targetX=p.x; drawEnemy(c,e,g.time); }
   if(g.allyTime>0) drawFlyingChris(c,g);
+  if(p.y<429) { c.save(); c.translate(p.x,430); shadow(c,0,Math.max(10,22-(430-p.y)*.045)); c.restore(); }
   drawPlayer(c,p,g.time);
+  if(g.shieldTime>0) {
+    c.save(); c.translate(p.x,p.y-59);
+    c.fillStyle='#78dfff24'; c.strokeStyle='#a4efffe8'; c.lineWidth=3;
+    c.beginPath(); c.ellipse(0,0,59+Math.sin(g.time*10)*2,76,0,0,Math.PI*2); c.fill(); c.stroke();
+    c.restore();
+  }
   for(const bomb of g.allyBombs || []) {
     c.save(); c.translate(bomb.x,bomb.y); c.rotate(bomb.angle);
     circle(c,0,0,10,'#1f2534'); circle(c,-3,-3,3,'#8791a0');

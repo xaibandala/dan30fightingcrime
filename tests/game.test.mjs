@@ -8,13 +8,14 @@ globalThis.cancelAnimationFrame = () => {};
 globalThis.window = { devicePixelRatio: 1 };
 
 const { GameEngine } = await import('../src/engine.js');
-const { DEFAULT_SAVE } = await import('../src/data.js');
+const { DEFAULT_SAVE, loadSave } = await import('../src/data.js');
 
-function game(mode = 'story', level = 0, hero = 'officer') {
+function game(mode = 'story', level = 0, hero = 'officer', difficulty = 'medium') {
   let result;
   const canvas = { getContext: () => ({ setTransform() {} }), getBoundingClientRect: () => ({ width: 960, height: 540 }) };
   const save = structuredClone(DEFAULT_SAVE);
   save.hero = hero;
+  save.settings.difficulty = difficulty;
   const engine = new GameEngine(canvas, {
     mode, level, save, onHud() {}, onSave() {}, onFinish(value) { result = value; }
   });
@@ -83,11 +84,81 @@ test('Gi Kumot Kumot arrives in City wave two and fires a sonic note', () => {
   engine.destroy();
 });
 
-test('Flying Chris unlocks as a flying ally and his bomb damages enemies', () => {
+test('Q switches between starter guns and cycles back', () => {
   const { engine } = game();
-  engine.ability();
-  assert.equal(engine.allyTime, 0);
-  engine.save.ally = true;
+  assert.equal(engine.weapon, 'pistol');
+  engine.press('switch');
+  assert.equal(engine.weapon, 'shotgun');
+  engine.press('switch');
+  assert.equal(engine.weapon, 'pistol');
+  engine.destroy();
+});
+
+test('old saves gain the starter shotgun and ready ally', () => {
+  globalThis.localStorage = { getItem: () => JSON.stringify({ unlocked: ['pistol'], ally: false }) };
+  const save = loadSave();
+  assert.deepEqual(save.unlocked, ['pistol', 'shotgun']);
+  assert.equal(save.ally, true);
+  delete globalThis.localStorage;
+});
+
+test('Space jump lifts the hero past melee and low projectiles', () => {
+  const { engine } = game();
+  engine.spawnLeft = 0;
+  engine.spawnEnemy('normal');
+  const zombie = engine.enemies[0];
+  zombie.x = engine.player.x + 30;
+  zombie.attack = 99;
+  engine.press('jump');
+  for (let i = 0; i < 6; i++) engine.update(.05);
+  assert.ok(engine.player.y < 390);
+  const hp = engine.player.hp;
+  zombie.attack = 0;
+  engine.hostileShots.push({ x:engine.player.x, y:390, vx:0, life:1, damage:8 });
+  engine.update(.01);
+  assert.equal(engine.player.hp, hp);
+  zombie.attack = 99;
+  for (let i = 0; i < 20; i++) engine.update(.05);
+  assert.equal(engine.player.grounded, true);
+  engine.press('jump');
+  assert.equal(engine.player.grounded, false);
+  engine.destroy();
+});
+
+test('shield blocks damage while active and cannot restart during its 10 second cooldown', () => {
+  const { engine } = game();
+  const hp = engine.player.hp;
+  engine.press('shield');
+  assert.equal(engine.shieldClock, 10);
+  engine.damagePlayer(20);
+  assert.equal(engine.player.hp, hp);
+  engine.update(2.5);
+  engine.press('shield');
+  assert.equal(engine.shieldTime, 0);
+  engine.damagePlayer(20);
+  assert.equal(engine.player.hp, hp - 20);
+  engine.destroy();
+});
+
+test('difficulty changes wave size, enemy health, and incoming damage', () => {
+  const easy = game('story', 0, 'officer', 'easy').engine;
+  const medium = game('story', 0, 'officer', 'medium').engine;
+  const hard = game('story', 0, 'officer', 'hard').engine;
+  assert.ok(easy.spawnLeft < medium.spawnLeft && medium.spawnLeft < hard.spawnLeft);
+  for (const engine of [easy, medium, hard]) {
+    engine.spawnLeft = 0;
+    engine.spawnEnemy('normal');
+    engine.enemies[0].x = engine.player.x + 25;
+    engine.enemies[0].attack = 0;
+    engine.update(.01);
+  }
+  assert.ok(easy.enemies[0].maxHp < medium.enemies[0].maxHp && medium.enemies[0].maxHp < hard.enemies[0].maxHp);
+  assert.ok(easy.player.hp > medium.player.hp && medium.player.hp > hard.player.hp);
+  for (const engine of [easy, medium, hard]) engine.destroy();
+});
+
+test('Flying Chris is always ready initially, flies, and his bomb damages enemies', () => {
+  const { engine } = game();
   engine.spawnLeft = 0;
   engine.spawnEnemy('tank');
   const tank = engine.enemies[0];
@@ -95,6 +166,7 @@ test('Flying Chris unlocks as a flying ally and his bomb damages enemies', () =>
   tank.attack = 99;
   const hp = tank.hp;
   engine.ability();
+  assert.equal(engine.allyClock, 30);
   const startX = engine.allyX;
   for (let i = 0; i < 45; i++) engine.update(.05);
   assert.ok(engine.allyX > startX);
