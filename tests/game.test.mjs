@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+globalThis.Image = class { constructor() { this.complete = false; this.naturalWidth = 0; } };
+globalThis.ResizeObserver = class { observe() {} disconnect() {} };
+globalThis.requestAnimationFrame = () => 1;
+globalThis.cancelAnimationFrame = () => {};
+globalThis.window = { devicePixelRatio: 1 };
+
+const { GameEngine } = await import('../src/engine.js');
+const { DEFAULT_SAVE } = await import('../src/data.js');
+
+function game(mode = 'story', level = 0) {
+  let result;
+  const canvas = { getContext: () => ({ setTransform() {} }), getBoundingClientRect: () => ({ width: 960, height: 540 }) };
+  const engine = new GameEngine(canvas, {
+    mode, level, save: structuredClone(DEFAULT_SAVE), onHud() {}, onSave() {}, onFinish(value) { result = value; }
+  });
+  return { engine, result: () => result };
+}
+
+test('a pistol projectile damages an approaching zombie', () => {
+  const { engine } = game();
+  engine.spawnLeft = 0;
+  engine.spawnEnemy('normal');
+  const zombie = engine.enemies[0];
+  zombie.x = 400;
+  zombie.attack = 3;
+  const hp = zombie.hp;
+  engine.fire();
+  engine.update(.08);
+  assert.ok(zombie.hp < hp);
+  engine.destroy();
+});
+
+test('City Under Siege drops a usable temporary weapon', () => {
+  const { engine } = game('story', 1);
+  engine.spawnLeft = 0;
+  engine.update(2.4);
+  const pickup = engine.pickups.find(item => item.type === 'weapon');
+  assert.equal(pickup?.weapon, 'shotgun');
+  engine.player.x = pickup.x;
+  engine.update(.1);
+  assert.equal(engine.weapon, 'shotgun');
+  assert.ok(engine.availableWeapons.has('shotgun'));
+  engine.destroy();
+});
+
+test('final wave summons the Zombie King and victory unlocks completion', () => {
+  const { engine, result } = game('story', 2);
+  engine.wave = 5;
+  engine.spawnLeft = 0;
+  engine.update(.1);
+  const boss = engine.enemies.find(enemy => enemy.type === 'boss');
+  assert.ok(boss);
+  engine.damageEnemy(boss, boss.maxHp * .5);
+  engine.update(.1);
+  assert.equal(engine.enemies.filter(enemy => enemy.type === 'runner').length, 2);
+  for (const enemy of engine.enemies) engine.damageEnemy(enemy, enemy.hp + 1);
+  engine.update(2.4);
+  assert.equal(result()?.win, true);
+  assert.equal(engine.save.completed, 3);
+  engine.destroy();
+});
+
+test('survival finish stores the score and time', () => {
+  const { engine } = game('survival');
+  engine.score = 420;
+  engine.time = 65.8;
+  engine.finish(false);
+  assert.equal(engine.save.highScore, 420);
+  assert.equal(engine.save.bestTime, 65);
+  engine.destroy();
+});
